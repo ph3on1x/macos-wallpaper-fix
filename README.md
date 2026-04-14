@@ -118,28 +118,7 @@ This removes the daemon, binaries, and optionally restores the original wallpape
 
 3. **`register_wallpapers.py`** — A Python script that manages `entries.json`, adding custom videos as a new "Custom Videos" category visible in System Settings alongside Apple's built-in aerials.
 
-### What We Tried (and Why It Didn't Work)
 
-During development, we exhaustively tested encoding approaches:
-
-| Approach | Result |
-|---|---|
-| Handbrake H.264 output | Freeze + wrong codec |
-| ffmpeg HEVC with `hvc1` tag | Freeze (wrong metadata: `VideoHandler`, `FFMP`) |
-| avconvert native HEVC | Freeze (correct metadata, but VideoPlayer bug) |
-| Swift AVAssetWriter HEVC Main 10 | Freeze (identical to Apple's format on paper) |
-| 4K upscale + 240fps interpolation | Freeze (matched Apple's resolution/framerate) |
-| Binary-patched time_base (1/240000) | Freeze |
-| x265 with temporal layers | Freeze |
-| Killing WallpaperAerialsExtension on **unlock** | Works but heavy visible flicker |
-| Killing WallpaperAerialsExtension on **lock** | Lock screen works, but desktop goes black |
-| Kill extension on lock + SIGHUP agent on unlock | Works but 0.5s grey flash on unlock |
-| Kill extension on lock + Darwin notifications | Desktop goes black after more cycles |
-| Kill extension on lock + display reconfiguration on unlock | 40-60% reliable |
-| Kill extension on lock + touch Index.plist | Still unreliable |
-| **SIGKILL WallpaperAgent on lock** | **~90% reliable, no flicker** |
-
-The freeze is not caused by encoding — it's a state machine bug in Apple's `WallpaperExtensionKit` framework that only affects non-Apple aerial entries. The fix sends SIGKILL to `WallpaperAgent` on lock (hidden by the lock animation). launchd respawns the agent, which re-reads `Index.plist` and rebuilds all contexts from scratch — no stale XPC connections. Nothing happens on unlock.
 
 ## License
 
