@@ -1,29 +1,45 @@
 import Foundation
 
-// Restarts WallpaperAerialsExtension when the screen locks.
-// This forces the aerial extension to reinitialize, fixing a macOS bug where
-// custom aerial wallpapers freeze after the first unlock.
+// Fixes a macOS bug where custom aerial wallpapers freeze after the first
+// lock/unlock cycle due to a state machine bug in VideoPlayer.
 //
-// The restart is triggered on LOCK (not unlock), so the brief reinitialization
-// is hidden by the lock animation — no visible flicker.
+// On LOCK: kill WallpaperAerialsExtension (hidden by lock animation), then
+// post Darwin notifications to nudge WallpaperAgent into properly re-acquiring
+// both the lock screen and desktop wallpaper contexts when the extension respawns.
+// Nothing happens on unlock — zero visual disruption.
 
 let center = CFNotificationCenterGetDistributedCenter()
+let darwinCenter = CFNotificationCenterGetDarwinNotifyCenter()
 
-let callback: CFNotificationCallback = { _, _, _, _, _ in
+let lockCallback: CFNotificationCallback = { _, _, _, _, _ in
+    // Kill the aerial extension — respawns automatically
     let task = Process()
     task.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
     task.arguments = ["WallpaperAerialsExtension"]
     try? task.run()
     task.waitUntilExit()
+
+    // After a brief pause for the extension to respawn, post notifications
+    // to nudge WallpaperAgent to re-acquire the desktop context
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
+        // Try multiple notification channels that WallpaperAgent may listen to
+        for name in [
+            "com.apple.wallpaper",
+            "com.apple.wallpaper.aerialactivity.update",
+            "com.apple.desktop",
+        ] {
+            CFNotificationCenterPostNotification(
+                darwinCenter, CFNotificationName(name as CFString),
+                nil, nil, true
+            )
+        }
+    }
 }
 
 CFNotificationCenterAddObserver(
-    center,
-    nil,
-    callback,
+    center, nil, lockCallback,
     "com.apple.screenIsLocked" as CFString,
-    nil,
-    .deliverImmediately
+    nil, .deliverImmediately
 )
 
 RunLoop.current.run()
