@@ -112,7 +112,7 @@ This removes the daemon, binaries, and optionally restores the original wallpape
 
 ### Components
 
-1. **`wallpaper_fix`** — A background daemon (Launch Agent) that listens for `com.apple.screenIsLocked` and restarts `WallpaperAerialsExtension` (hidden by the lock animation). After the extension respawns, it posts Darwin notifications to nudge `WallpaperAgent` into re-acquiring both lock screen and desktop contexts. Nothing happens on unlock — zero visual disruption.
+1. **`wallpaper_fix`** — A background daemon (Launch Agent) that listens for `com.apple.screenIsLocked` and sends SIGKILL to `WallpaperAgent` (hidden by the lock animation). launchd respawns the agent immediately, which re-reads `Index.plist` and rebuilds all wallpaper contexts (both lock screen and desktop) from scratch. Nothing happens on unlock.
 
 2. **`convert_wallpaper`** — A Swift tool using `AVAssetWriter` to encode videos with native Apple metadata. This avoids issues caused by ffmpeg/Handbrake-produced files having incorrect handler names (`VideoHandler` instead of `Core Media Video`), wrong vendor IDs (`FFMP`), or missing QuickTime atoms (`tapt`, `sgpd`, `cslg`).
 
@@ -133,11 +133,13 @@ During development, we exhaustively tested encoding approaches:
 | x265 with temporal layers | Freeze |
 | Killing WallpaperAerialsExtension on **unlock** | Works but heavy visible flicker |
 | Killing WallpaperAerialsExtension on **lock** | Lock screen works, but desktop goes black |
-| Killing WallpaperAgent on **lock** | Inconsistent — sometimes lock screen or desktop fails |
 | Kill extension on lock + SIGHUP agent on unlock | Works but 0.5s grey flash on unlock |
-| Kill extension on lock + Darwin notifications | Both work, no flicker |
+| Kill extension on lock + Darwin notifications | Desktop goes black after more cycles |
+| Kill extension on lock + display reconfiguration on unlock | 40-60% reliable |
+| Kill extension on lock + touch Index.plist | Still unreliable |
+| **SIGKILL WallpaperAgent on lock** | **~90% reliable, no flicker** |
 
-The freeze is not caused by encoding — it's a state machine bug in Apple's `WallpaperExtensionKit` framework that only affects non-Apple aerial entries. The fix kills `WallpaperAerialsExtension` on lock (hidden by the lock animation), then posts Darwin notifications (`com.apple.wallpaper`, `com.apple.wallpaper.aerialactivity.update`, `com.apple.desktop`) to nudge `WallpaperAgent` into re-acquiring both desktop and lock screen contexts when the extension respawns. Nothing happens on unlock — zero visual disruption.
+The freeze is not caused by encoding — it's a state machine bug in Apple's `WallpaperExtensionKit` framework that only affects non-Apple aerial entries. The fix sends SIGKILL to `WallpaperAgent` on lock (hidden by the lock animation). launchd respawns the agent, which re-reads `Index.plist` and rebuilds all contexts from scratch — no stale XPC connections. Nothing happens on unlock.
 
 ## License
 
