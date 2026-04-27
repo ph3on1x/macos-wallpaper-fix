@@ -112,7 +112,7 @@ This removes the daemon, binaries, and optionally restores the original wallpape
 
 ### Components
 
-1. **`wallpaper_fix`** — A background daemon (Launch Agent) that listens for `com.apple.screenIsLocked` and sends SIGKILL to `WallpaperAgent` (hidden by the lock animation). launchd respawns the agent immediately, which re-reads `Index.plist` and rebuilds all wallpaper contexts (both lock screen and desktop) from scratch. Nothing happens on unlock.
+1. **`wallpaper_fix`** — A background daemon (Launch Agent) that listens for `com.apple.screenIsLocked` and sends SIGTERM to `WallpaperAerialsExtension` (hidden by the lock animation). The extension owns the AVPlayer with the buggy state machine; killing the parent `WallpaperAgent` doesn't reliably reset it because the extension is hosted under `extensionkitservice` and can survive agent respawn. SIGTERM lets the extension flush IOSurface/Metal handles cleanly; the OS respawns it on next demand. Nothing happens on unlock.
 
 2. **`convert_wallpaper`** — A Swift tool using `AVAssetWriter` to encode videos with native Apple metadata. This avoids issues caused by ffmpeg/Handbrake-produced files having incorrect handler names (`VideoHandler` instead of `Core Media Video`), wrong vendor IDs (`FFMP`), or missing QuickTime atoms (`tapt`, `sgpd`, `cslg`).
 
